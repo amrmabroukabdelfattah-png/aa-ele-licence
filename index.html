@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>AA_ELE Licences</title>
+<style>
+  :root{ --bg:#0f1115; --card:#1b1f27; --line:#2a2f3a; --tx:#e8eaed; --mut:#9aa0aa; --mut2:#7f8793;
+         --red:#c23b4b; --grn:#2e7d46; --accent:#3b82f6; }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--tx);
+            font-family:-apple-system,"Segoe UI",Roboto,system-ui,sans-serif}
+  body{padding:env(safe-area-inset-top) 12px calc(env(safe-area-inset-bottom) + 72px)}
+  header{position:sticky;top:0;background:linear-gradient(var(--bg),var(--bg) 70%,rgba(15,17,21,0));
+         padding:14px 4px 10px;z-index:5;display:flex;align-items:center;gap:10px}
+  header .logo{width:30px;height:30px;border-radius:8px;background:#11213a;border:1px solid #24406e;
+         display:flex;align-items:center;justify-content:center;font-weight:800;color:#8fb4ff;font-size:13px}
+  header h1{font-size:17px;margin:0;flex:1}
+  header .count{font-size:12px;color:var(--mut);background:#171b22;border:1px solid var(--line);
+         padding:3px 9px;border-radius:999px}
+  .bar{display:flex;gap:8px;margin:2px 2px 12px}
+  .bar input{flex:1;background:#171b22;border:1px solid var(--line);border-radius:10px;color:var(--tx);
+         padding:10px 12px;font-size:14px}
+  .ghost{background:#171b22;border:1px solid var(--line);color:var(--tx);border-radius:10px;
+         padding:10px 14px;font-size:14px;font-weight:600}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px;margin:0 0 10px}
+  .card.cb{border-color:#5a2230;background:#231319}
+  .mc{font-weight:700;font-size:16px;letter-spacing:.5px;word-break:break-all}
+  .nm{color:var(--mut);font-size:13px;margin:3px 0}
+  .st{color:var(--mut2);font-size:12px;margin-bottom:11px}
+  .pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;margin-left:6px;
+         background:#2a1a1f;color:#ff8a9b;border:1px solid #5a2230}
+  .b{display:inline-block;padding:11px 22px;border-radius:10px;color:#fff;border:0;
+         font-weight:700;font-size:14px;cursor:pointer}
+  .blk{background:var(--red)} .unb{background:var(--grn)}
+  .b:active{filter:brightness(.9)}
+  .msg{color:var(--mut);text-align:center;padding:40px 10px;font-size:14px}
+  .err{color:#ff8a9b}
+  .fab{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 16px);
+         background:var(--accent);color:#fff;border:0;border-radius:999px;padding:13px 26px;font-size:15px;
+         font-weight:700;box-shadow:0 6px 20px rgba(0,0,0,.45);z-index:6}
+  /* key screen */
+  .gate{max-width:360px;margin:16vh auto 0;padding:0 8px;text-align:center}
+  .gate .logo{width:62px;height:62px;border-radius:16px;margin:0 auto 16px;background:#11213a;
+         border:1px solid #24406e;display:flex;align-items:center;justify-content:center;font-weight:800;
+         color:#8fb4ff;font-size:24px}
+  .gate h2{font-size:19px;margin:0 0 6px}
+  .gate p{color:var(--mut);font-size:13px;margin:0 0 18px}
+  .gate input{width:100%;background:#171b22;border:1px solid var(--line);border-radius:12px;color:var(--tx);
+         padding:13px 14px;font-size:15px;margin-bottom:12px;text-align:center}
+  .gate button{width:100%;background:var(--accent);color:#fff;border:0;border-radius:12px;padding:13px;
+         font-size:15px;font-weight:700}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+
+<!-- key gate -->
+<div id="gate" class="gate">
+  <div class="logo">AA</div>
+  <h2>AA_ELE Licence Control</h2>
+  <p>Enter your secret key once. It is saved on this phone only.</p>
+  <input id="keyInput" type="password" inputmode="text" autocomplete="off" placeholder="Secret key" />
+  <button id="keyBtn">Open</button>
+  <p id="gateErr" class="err hide">Wrong key — try again.</p>
+</div>
+
+<!-- app -->
+<div id="app" class="hide">
+  <header>
+    <div class="logo">AA</div>
+    <h1>Licence control</h1>
+    <span id="count" class="count">—</span>
+  </header>
+  <div class="bar">
+    <input id="search" placeholder="Search machine / name…" />
+    <button id="menuBtn" class="ghost">⚙︎</button>
+  </div>
+  <div id="list"><div class="msg">Loading…</div></div>
+</div>
+
+<button id="refresh" class="fab hide">↻ Refresh</button>
+
+<script>
+  // ---- your deployment (the exec URL is not the secret; the key is) ----
+  var EXEC_URL = "https://script.google.com/macros/s/AKfycbzL2aNWzA9s2qa-W5YqPkNjFfzcXfIGA1x52aRACR3ovIAg_HTU96AO6OwWX7w3gf-X/exec";
+
+  var KEY = localStorage.getItem('aa_key') || '';
+  var all = [];
+  var $ = function(id){ return document.getElementById(id); };
+
+  // JSONP helper (bypasses CORS; Apps Script returns cb(...) )
+  function jsonp(params, cb){
+    var name = 'cb' + Math.random().toString(36).slice(2);
+    var done = false;
+    window[name] = function(data){ done = true; cleanup(); cb(null, data); };
+    var s = document.createElement('script');
+    var q = Object.keys(params).map(function(k){ return k+'='+encodeURIComponent(params[k]); }).join('&');
+    s.src = EXEC_URL + '?' + q + '&callback=' + name + '&t=' + Date.now();
+    s.onerror = function(){ cleanup(); cb('network'); };
+    function cleanup(){ try{ delete window[name]; }catch(e){ window[name]=undefined; } if(s.parentNode) s.parentNode.removeChild(s); }
+    document.body.appendChild(s);
+    setTimeout(function(){ if(!done){ cleanup(); cb('timeout'); } }, 15000);
+  }
+
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  function render(){
+    var q = ($('search').value || '').trim().toLowerCase();
+    var items = all.filter(function(m){
+      return !q || (m.code+' '+m.name).toLowerCase().indexOf(q) >= 0; });
+    $('count').textContent = all.length + ' device' + (all.length===1?'':'s');
+    if (!items.length){ $('list').innerHTML = '<div class="msg">No devices'+(q?' match your search':' yet')+'.</div>'; return; }
+    $('list').innerHTML = items.map(function(m){
+      var b = m.blocked;
+      return '<div class="card'+(b?' cb':'')+'">'
+        + '<div class="mc">'+esc(m.code)+ (b?'<span class="pill">BLOCKED</span>':'') +'</div>'
+        + '<div class="nm">'+esc(m.name)+'</div>'
+        + '<div class="st">'+esc(m.status)+' · v'+esc(m.ver)+' · '+esc(m.time)+'</div>'
+        + '<button class="b '+(b?'unb':'blk')+'" data-code="'+esc(m.code)+'" data-act="'+(b?'unblock':'block')+'">'
+        + (b?'Unblock':'Block')+'</button>'
+        + '</div>';
+    }).join('');
+  }
+
+  function load(){
+    $('refresh').classList.add('hide');
+    jsonp({ key: KEY }, function(err, data){
+      if (err){ $('list').innerHTML = '<div class="msg err">Couldn\'t reach the server. Check your connection and tap Refresh.</div>'; $('refresh').classList.remove('hide'); return; }
+      if (!data || !data.ok){ // bad key
+        localStorage.removeItem('aa_key'); showGate(true); return;
+      }
+      all = data.machines || [];
+      render();
+      $('refresh').classList.remove('hide');
+    });
+  }
+
+  function act(code, action, btn){
+    btn.disabled = true; btn.textContent = '…';
+    jsonp({ key: KEY, machine: code, action: action }, function(err, data){
+      if (err || !data || !data.ok){ btn.disabled=false; btn.textContent = (action==='block'?'Block':'Unblock'); alert('Failed — try again.'); return; }
+      all = data.machines || all; render();
+    });
+  }
+
+  // events
+  $('list').addEventListener('click', function(e){
+    var b = e.target.closest('button.b'); if(!b) return;
+    var code = b.getAttribute('data-code'), action = b.getAttribute('data-act');
+    if (action==='block' && !confirm('Block '+code+' ?')) return;
+    act(code, action, b);
+  });
+  $('search').addEventListener('input', render);
+  $('refresh').addEventListener('click', load);
+  $('menuBtn').addEventListener('click', function(){
+    if (confirm('Sign out and change the secret key on this phone?')){ localStorage.removeItem('aa_key'); showGate(false); }
+  });
+  $('keyBtn').addEventListener('click', function(){
+    var v = $('keyInput').value.trim(); if(!v) return;
+    KEY = v; localStorage.setItem('aa_key', v); showApp(); load();
+  });
+  $('keyInput').addEventListener('keydown', function(e){ if(e.key==='Enter') $('keyBtn').click(); });
+
+  function showGate(wrong){ $('app').classList.add('hide'); $('refresh').classList.add('hide');
+    $('gate').classList.remove('hide'); $('gateErr').classList.toggle('hide', !wrong); $('keyInput').value=''; }
+  function showApp(){ $('gate').classList.add('hide'); $('app').classList.remove('hide'); }
+
+  // boot
+  if (KEY){ showApp(); load(); } else { showGate(false); }
+
+  // service worker (offline shell)
+  if ('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
+</script>
+</body>
+</html>
