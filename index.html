@@ -33,6 +33,9 @@
   .mc{font-weight:700;font-size:16px;letter-spacing:.5px;word-break:break-all}
   .nm{color:var(--mut);font-size:13px;margin:3px 0}
   .st{color:var(--mut2);font-size:12px;margin-bottom:11px}
+  .hw{color:var(--mut2);font-size:12px;margin:2px 0;font-family:monospace}
+  .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle;background:#6b7280}
+  .dot.on{background:#2ecc71}
   .pill{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;margin-left:6px;
          background:#2a1a1f;color:#ff8a9b;border:1px solid #5a2230}
   .b{display:inline-block;padding:11px 22px;border-radius:10px;color:#fff;border:0;
@@ -97,7 +100,7 @@
 
   // ---- local cache: show the last list instantly, then refresh it in the background ----
   function slim(list){   // keep only the fields the screen uses (keeps the saved copy small)
-    return (list||[]).map(function(m){ return { code:m.code, name:m.name, status:m.status, ver:m.ver, time:m.time, blocked:!!m.blocked }; });
+    return (list||[]).map(function(m){ return { code:m.code, name:m.name, status:m.status, ver:m.ver, time:m.time, hw:m.hw||'', online:!!m.online, blocked:!!m.blocked }; });
   }
   function saveCache(list){
     try{ localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), machines: slim(list) })); }catch(e){}
@@ -141,9 +144,10 @@
     $('list').innerHTML = items.map(function(m){
       var b = m.blocked;
       return '<div class="card'+(b?' cb':'')+'">'
-        + '<div class="mc">'+esc(m.code)+ (b?'<span class="pill">BLOCKED</span>':'') +'</div>'
+        + '<div class="mc"><span class="dot'+(m.online?' on':'')+'"></span>'+esc(m.code)+ (b?'<span class="pill">BLOCKED</span>':'') +'</div>'
         + '<div class="nm">'+esc(m.name)+'</div>'
-        + '<div class="st">'+esc(m.status)+' · v'+esc(m.ver)+' · '+esc(m.time)+'</div>'
+        + (m.hw ? '<div class="hw">HW: '+esc(m.hw)+'</div>' : '')
+        + '<div class="st">'+(m.online?'online · ':'')+esc(m.status)+' · v'+esc(m.ver)+' · '+esc(m.time)+'</div>'
         + '<button class="b '+(b?'unb':'blk')+'" data-code="'+esc(m.code)+'" data-act="'+(b?'unblock':'block')+'">'
         + (b?'Unblock':'Block')+'</button>'
         + '</div>';
