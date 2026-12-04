@@ -1,5 +1,5 @@
-/* AA_ELE Licence Control — minimal service worker (installable shell, offline fallback) */
-var CACHE = 'aa-ele-lic-v1';
+/* AA_ELE Licence Control — service worker (installable shell, fast start, offline fallback) */
+var CACHE = 'aa-ele-lic-v2';
 var SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
@@ -13,15 +13,20 @@ self.addEventListener('activate', function (e) {
 });
 
 self.addEventListener('fetch', function (e) {
-  var url = e.request.url;
-  // never cache the Apps Script data calls — always live
-  if (url.indexOf('script.google.com') >= 0) return;
-  // app shell: cache-first, fall back to network
-  e.respondWith(
-    caches.match(e.request).then(function (r) {
-      return r || fetch(e.request).then(function (resp) {
-        return caches.open(CACHE).then(function (c) { try { c.put(e.request, resp.clone()); } catch (x) {} return resp; });
-      }).catch(function () { return caches.match('./index.html'); });
-    })
-  );
+  var req = e.request;
+  if (req.method !== 'GET') return;
+  // never cache the Apps Script data calls — the page keeps its own small copy of the list
+  if (req.url.indexOf('script.google.com') >= 0 || req.url.indexOf('googleusercontent.com') >= 0) return;
+  if (new URL(req.url).origin !== self.location.origin) return;
+  // app shell: answer from the cache at once, and refresh the cached copy in the background
+  // (so a new upload of index.html reaches the phone on the next open, without changing the cache name)
+  e.respondWith(caches.open(CACHE).then(function (c) {
+    return c.match(req).then(function (hit) {
+      var net = fetch(req).then(function (resp) {
+        if (resp && resp.ok) { try { c.put(req, resp.clone()); } catch (x) {} }
+        return resp;
+      }).catch(function () { return hit || c.match('./index.html'); });
+      return hit || net;
+    });
+  }));
 });

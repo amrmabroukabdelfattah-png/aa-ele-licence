@@ -26,7 +26,9 @@
          padding:10px 12px;font-size:14px}
   .ghost{background:#171b22;border:1px solid var(--line);color:var(--tx);border-radius:10px;
          padding:10px 14px;font-size:14px;font-weight:600}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px;margin:0 0 10px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px;margin:0 0 10px;
+         content-visibility:auto;contain-intrinsic-size:auto 130px}
+  .upd{color:var(--mut2);font-size:11px;text-align:center;margin:-4px 0 10px}
   .card.cb{border-color:#5a2230;background:#231319}
   .mc{font-weight:700;font-size:16px;letter-spacing:.5px;word-break:break-all}
   .nm{color:var(--mut);font-size:13px;margin:3px 0}
@@ -79,6 +81,7 @@
     <input id="search" placeholder="Search machine / name…" />
     <button id="menuBtn" class="ghost">⚙︎</button>
   </div>
+  <div id="upd" class="upd"></div>
   <div id="list"><div class="msg">Loading…</div></div>
 </div>
 
@@ -90,6 +93,26 @@
 
   var KEY = localStorage.getItem('aa_key') || '';
   var all = [];
+  var CACHE_KEY = 'aa_machines';   // last list from the server, saved on this phone
+
+  // ---- local cache: show the last list instantly, then refresh it in the background ----
+  function slim(list){   // keep only the fields the screen uses (keeps the saved copy small)
+    return (list||[]).map(function(m){ return { code:m.code, name:m.name, status:m.status, ver:m.ver, time:m.time, blocked:!!m.blocked }; });
+  }
+  function saveCache(list){
+    try{ localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), machines: slim(list) })); }catch(e){}
+  }
+  function readCache(){
+    try{ var c = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); return c && c.machines ? c : null; }catch(e){ return null; }
+  }
+  function ago(t){
+    var s = Math.max(0, Math.round((Date.now()-t)/1000));
+    if (s < 60) return 'just now';
+    if (s < 3600) return Math.round(s/60) + ' min ago';
+    if (s < 86400) return Math.round(s/3600) + ' h ago';
+    return Math.round(s/86400) + ' d ago';
+  }
+  function setUpd(txt){ $('upd').textContent = txt || ''; }
   var $ = function(id){ return document.getElementById(id); };
 
   // JSONP helper (bypasses CORS; Apps Script returns cb(...) )
@@ -127,16 +150,28 @@
     }).join('');
   }
 
+  var loading = false;
   function load(){
+    if (loading) return;
+    loading = true;
     $('refresh').classList.add('hide');
+    var c = readCache();
+    if (c){ all = c.machines; render(); setUpd('Updating… (saved ' + ago(c.at) + ')'); }
     jsonp({ key: KEY }, function(err, data){
-      if (err){ $('list').innerHTML = '<div class="msg err">Couldn\'t reach the server. Check your connection and tap Refresh.</div>'; $('refresh').classList.remove('hide'); return; }
-      if (!data || !data.ok){ // bad key
-        localStorage.removeItem('aa_key'); showGate(true); return;
-      }
-      all = data.machines || [];
-      render();
+      loading = false;
       $('refresh').classList.remove('hide');
+      if (err){
+        if (c){ setUpd('Offline — showing the list saved ' + ago(c.at) + '. Tap Refresh to try again.'); }
+        else { $('list').innerHTML = '<div class="msg err">Couldn\'t reach the server. Check your connection and tap Refresh.</div>'; setUpd(''); }
+        return;
+      }
+      if (!data || !data.ok){ // bad key
+        localStorage.removeItem('aa_key'); localStorage.removeItem(CACHE_KEY); showGate(true); return;
+      }
+      all = slim(data.machines);
+      saveCache(all);
+      render();
+      setUpd('Updated just now');
     });
   }
 
@@ -144,7 +179,7 @@
     btn.disabled = true; btn.textContent = '…';
     jsonp({ key: KEY, machine: code, action: action }, function(err, data){
       if (err || !data || !data.ok){ btn.disabled=false; btn.textContent = (action==='block'?'Block':'Unblock'); alert('Failed — try again.'); return; }
-      all = data.machines || all; render();
+      if (data.machines){ all = slim(data.machines); saveCache(all); } render();
     });
   }
 
@@ -158,7 +193,7 @@
   $('search').addEventListener('input', render);
   $('refresh').addEventListener('click', load);
   $('menuBtn').addEventListener('click', function(){
-    if (confirm('Sign out and change the secret key on this phone?')){ localStorage.removeItem('aa_key'); showGate(false); }
+    if (confirm('Sign out and change the secret key on this phone?')){ localStorage.removeItem('aa_key'); localStorage.removeItem(CACHE_KEY); showGate(false); }
   });
   $('keyBtn').addEventListener('click', function(){
     var v = $('keyInput').value.trim(); if(!v) return;
@@ -172,6 +207,9 @@
 
   // boot
   if (KEY){ showApp(); load(); } else { showGate(false); }
+
+  // coming back to the app (from the background) refreshes the list
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden && KEY && !$('app').classList.contains('hide')) load(); });
 
   // service worker (offline shell)
   if ('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
