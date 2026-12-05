@@ -41,6 +41,10 @@
   .b{display:inline-block;padding:11px 22px;border-radius:10px;color:#fff;border:0;
          font-weight:700;font-size:14px;cursor:pointer}
   .blk{background:var(--red)} .unb{background:var(--grn)}
+  .ext{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 2px;font-size:12px;color:var(--mut)}
+  .d{padding:8px 12px;border-radius:9px;border:1px solid #2f6f4f;background:#13261d;color:#7be0a6;font-weight:700;font-size:13px;cursor:pointer}
+  .d.x{border-color:#5a2230;background:#2a1a1f;color:#ff8a9b}
+  .pill.g{background:#13261d;color:#7be0a6;border-color:#2f6f4f}
   .b:active{filter:brightness(.9)}
   .msg{color:var(--mut);text-align:center;padding:40px 10px;font-size:14px}
   .err{color:#ff8a9b}
@@ -96,11 +100,13 @@
 
   var KEY = localStorage.getItem('aa_key') || '';
   var all = [];
-  var CACHE_KEY = 'aa_machines';   // last list from the server, saved on this phone
+  var CACHE_KEY = 'aa_machines';
+  var EXT = localStorage.getItem('aa_ext') === '1';   // the server script supports extra days (Code.gs v3+)
+  function setExt(data){ EXT = !!(data && data.ext); try{ localStorage.setItem('aa_ext', EXT?'1':'0'); }catch(e){} }   // last list from the server, saved on this phone
 
   // ---- local cache: show the last list instantly, then refresh it in the background ----
   function slim(list){   // keep only the fields the screen uses (keeps the saved copy small)
-    return (list||[]).map(function(m){ return { code:m.code, name:m.name, status:m.status, ver:m.ver, time:m.time, hw:m.hw||'', online:!!m.online, blocked:!!m.blocked }; });
+    return (list||[]).map(function(m){ return { code:m.code, name:m.name, status:m.status, ver:m.ver, time:m.time, hw:m.hw||'', online:!!m.online, blocked:!!m.blocked, until:m.until||'' }; });
   }
   function saveCache(list){
     try{ localStorage.setItem(CACHE_KEY, JSON.stringify({ at: Date.now(), machines: slim(list) })); }catch(e){}
@@ -144,12 +150,16 @@
     $('list').innerHTML = items.map(function(m){
       var b = m.blocked;
       return '<div class="card'+(b?' cb':'')+'">'
-        + '<div class="mc"><span class="dot'+(m.online?' on':'')+'"></span>'+esc(m.code)+ (b?'<span class="pill">BLOCKED</span>':'') +'</div>'
+        + '<div class="mc"><span class="dot'+(m.online?' on':'')+'"></span>'+esc(m.code)+ (b?'<span class="pill">BLOCKED</span>':'') + (m.until?'<span class="pill g">+ until '+esc(m.until)+'</span>':'') +'</div>'
         + '<div class="nm">'+esc(m.name)+'</div>'
         + (m.hw ? '<div class="hw">HW: '+esc(m.hw)+'</div>' : '')
         + '<div class="st">'+(m.online?'online · ':'')+esc(m.status)+' · v'+esc(m.ver)+' · '+esc(m.time)+'</div>'
         + '<button class="b '+(b?'unb':'blk')+'" data-code="'+esc(m.code)+'" data-act="'+(b?'unblock':'block')+'">'
         + (b?'Unblock':'Block')+'</button>'
+        + (!EXT ? '' : '<div class="ext">Extra days:'
+        + [1,2,3,4,7].map(function(n){ return '<button class="d" data-code="'+esc(m.code)+'" data-act="extend" data-days="'+n+'">+'+n+'</button>'; }).join('')
+        + (m.until ? '<button class="d x" data-code="'+esc(m.code)+'" data-act="extend" data-days="0">Remove</button>' : '')
+        + '</div>')
         + '</div>';
     }).join('');
   }
@@ -172,6 +182,7 @@
       if (!data || !data.ok){ // bad key
         localStorage.removeItem('aa_key'); localStorage.removeItem(CACHE_KEY); showGate(true); return;
       }
+      setExt(data);
       all = slim(data.machines);
       saveCache(all);
       render();
@@ -179,20 +190,24 @@
     });
   }
 
-  function act(code, action, btn){
+  function act(code, action, btn, days){
+    var label = btn.textContent;
     btn.disabled = true; btn.textContent = '…';
-    jsonp({ key: KEY, machine: code, action: action }, function(err, data){
-      if (err || !data || !data.ok){ btn.disabled=false; btn.textContent = (action==='block'?'Block':'Unblock'); alert('Failed — try again.'); return; }
+    var q = { key: KEY, machine: code, action: action };
+    if (action==='extend') q.days = days;
+    jsonp(q, function(err, data){
+      if (err || !data || !data.ok){ btn.disabled=false; btn.textContent = label; alert('Failed — try again.'); return; }
       if (data.machines){ all = slim(data.machines); saveCache(all); } render();
     });
   }
 
   // events
   $('list').addEventListener('click', function(e){
-    var b = e.target.closest('button.b'); if(!b) return;
-    var code = b.getAttribute('data-code'), action = b.getAttribute('data-act');
+    var b = e.target.closest('button.b, button.d'); if(!b) return;
+    var code = b.getAttribute('data-code'), action = b.getAttribute('data-act'), days = b.getAttribute('data-days');
     if (action==='block' && !confirm('Block '+code+' ?')) return;
-    act(code, action, b);
+    if (action==='extend' && !confirm(days==='0' ? 'Remove the extra days of '+code+' ?' : 'Give '+code+' '+days+' extra day(s)?')) return;
+    act(code, action, b, days);
   });
   $('search').addEventListener('input', render);
   $('refresh').addEventListener('click', load);

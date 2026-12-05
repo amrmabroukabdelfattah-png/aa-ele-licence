@@ -1,5 +1,5 @@
 /* AA_ELE Licence Control — service worker (installable shell, fast start, offline fallback) */
-var CACHE = 'aa-ele-lic-v3';
+var CACHE = 'aa-ele-lic-v4';
 var SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (e) {
